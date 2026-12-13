@@ -1,0 +1,175 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidTimestampsOnCreate(data) {
+      return data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidTimestampsOnUpdate(data) {
+      return data.createdAt == existing().createdAt &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidConversation(data) {
+      return data.userId is string && data.userId == request.auth.uid &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
+             data.lastMessagePreview is string && data.lastMessagePreview.size() <= 300;
+    }
+
+    function isValidChatMessage(data, conversationId) {
+      return data.userId is string && data.userId == request.auth.uid &&
+             data.conversationId is string && data.conversationId == conversationId &&
+             data.role in ['user', 'model'] &&
+             data.content is string && data.content.size() >= 1 && data.content.size() <= 30000 &&
+             data.teachingMode in ['DEFAULT', 'EXPLAIN_SIMPLY', 'STEP_BY_STEP', 'PDF_EXAMPLES', 'TERMINOLOGY', 'COMPARE_CONCEPTS', 'ASK_FOLLOW_UPS'] &&
+             data.feedback in ['NONE', 'UP', 'DOWN'] &&
+             data.citations is list && data.citations.size() <= 12;
+    }
+
+    function isValidPdfSource(data) {
+      return data.userId is string && data.userId == request.auth.uid &&
+             data.slotIndex is int && data.slotIndex >= 0 && data.slotIndex <= 5 &&
+             data.fileName is string && data.fileName.size() >= 1 && data.fileName.size() <= 255 &&
+             data.fileSizeBytes is int && data.fileSizeBytes >= 0 &&
+             data.pageCount is int && data.pageCount >= 0 && data.pageCount <= 10000 &&
+             data.language in ['EN', 'AR', 'MIXED', 'UNKNOWN'] &&
+             data.status in ['QUEUED', 'EXTRACTING', 'INDEXING', 'READY', 'ERROR'] &&
+             data.originType in ['DRIVE', 'DEVICE'] &&
+             (!('originUrl' in data) || (data.originUrl is string && data.originUrl.size() <= 500)) &&
+             (!('errorMessage' in data) || (data.errorMessage is string && data.errorMessage.size() <= 500));
+    }
+
+    function isValidStudyExam(data) {
+      return data.userId is string && data.userId == request.auth.uid &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 150 &&
+             data.sourceScope is string && data.sourceScope.size() >= 1 && data.sourceScope.size() <= 150 &&
+             data.topic is string && data.topic.size() <= 200 &&
+             data.difficulty in ['EASY', 'MEDIUM', 'HARD'] &&
+             data.questionTypes is list && data.questionTypes.size() >= 1 && data.questionTypes.size() <= 8 &&
+             data.questions is list && data.questions.size() >= 1 && data.questions.size() <= 30 &&
+             data.userAnswers is map &&
+             data.score is int && data.score >= 0 && data.score <= 100 &&
+             data.totalQuestions is int && data.totalQuestions >= 1 && data.totalQuestions <= 30 &&
+             data.correctCount is int && data.correctCount >= 0 && data.correctCount <= 30 &&
+             data.submitted is bool;
+    }
+
+    function isValidStudySummary(data) {
+      return data.userId is string && data.userId == request.auth.uid &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 150 &&
+             data.sourceScope is string && data.sourceScope.size() >= 1 && data.sourceScope.size() <= 150 &&
+             data.style in ['SHORT', 'DETAILED', 'BULLETS', 'DEFINITIONS', 'KEY_FACTS', 'EXAM_FOCUSED', 'MIND_MAP', 'STUDY_NOTES_PDF'] &&
+             data.contentMarkdown is string && data.contentMarkdown.size() >= 1 && data.contentMarkdown.size() <= 40000 &&
+             (!('structuredNotesJson' in data) || (data.structuredNotesJson is string && data.structuredNotesJson.size() <= 60000)) &&
+             data.citations is list && data.citations.size() <= 20;
+    }
+
+    match /users/{userId}/conversations/{conversationId} {
+      allow list: if isOwner(userId);
+      allow get, delete: if isOwner(userId) && isValidId(conversationId);
+      allow create: if isOwner(userId) && isValidId(conversationId) &&
+                       incoming().keys().hasAll(['userId', 'title', 'lastMessagePreview', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'title', 'lastMessagePreview', 'createdAt', 'updatedAt']) &&
+                       isValidTimestampsOnCreate(incoming()) &&
+                       isValidConversation(incoming());
+      allow update: if isOwner(userId) && isValidId(conversationId) &&
+                       isValidConversation(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       isValidTimestampsOnUpdate(incoming()) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['title', 'lastMessagePreview', 'updatedAt']);
+
+      match /messages/{messageId} {
+        allow list: if isOwner(userId) && isValidId(conversationId);
+        allow get, delete: if isOwner(userId) && isValidId(conversationId) && isValidId(messageId);
+        allow create: if isOwner(userId) && isValidId(conversationId) && isValidId(messageId) &&
+                         exists(/databases/$(database)/documents/users/$(userId)/conversations/$(conversationId)) &&
+                         incoming().keys().hasAll(['userId', 'conversationId', 'role', 'content', 'teachingMode', 'feedback', 'citations', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'conversationId', 'role', 'content', 'teachingMode', 'feedback', 'citations', 'createdAt', 'updatedAt']) &&
+                         isValidTimestampsOnCreate(incoming()) &&
+                         isValidChatMessage(incoming(), conversationId);
+        allow update: if isOwner(userId) && isValidId(conversationId) && isValidId(messageId) &&
+                         isValidChatMessage(incoming(), conversationId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().conversationId == existing().conversationId &&
+                         incoming().role == existing().role &&
+                         isValidTimestampsOnUpdate(incoming()) &&
+                         (
+                           incoming().diff(existing()).affectedKeys().hasOnly(['feedback', 'updatedAt']) ||
+                           incoming().diff(existing()).affectedKeys().hasOnly(['content', 'citations', 'teachingMode', 'feedback', 'updatedAt'])
+                         );
+      }
+    }
+
+    match /users/{userId}/sources/{sourceId} {
+      allow list: if isOwner(userId);
+      allow get, delete: if isOwner(userId) && isValidId(sourceId);
+      allow create: if isOwner(userId) && isValidId(sourceId) &&
+                       incoming().keys().hasAll(['userId', 'slotIndex', 'fileName', 'fileSizeBytes', 'pageCount', 'language', 'status', 'originType', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'slotIndex', 'fileName', 'fileSizeBytes', 'pageCount', 'language', 'status', 'originType', 'originUrl', 'errorMessage', 'createdAt', 'updatedAt']) &&
+                       isValidTimestampsOnCreate(incoming()) &&
+                       isValidPdfSource(incoming());
+      allow update: if isOwner(userId) && isValidId(sourceId) &&
+                       isValidPdfSource(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       isValidTimestampsOnUpdate(incoming()) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['slotIndex', 'fileName', 'fileSizeBytes', 'pageCount', 'language', 'status', 'originType', 'originUrl', 'errorMessage', 'updatedAt']);
+    }
+
+    match /users/{userId}/exams/{examId} {
+      allow list: if isOwner(userId);
+      allow get, delete: if isOwner(userId) && isValidId(examId);
+      allow create: if isOwner(userId) && isValidId(examId) &&
+                       incoming().keys().hasAll(['userId', 'title', 'sourceScope', 'topic', 'difficulty', 'questionTypes', 'questions', 'userAnswers', 'score', 'totalQuestions', 'correctCount', 'submitted', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'title', 'sourceScope', 'topic', 'difficulty', 'questionTypes', 'questions', 'userAnswers', 'score', 'totalQuestions', 'correctCount', 'submitted', 'createdAt', 'updatedAt']) &&
+                       isValidTimestampsOnCreate(incoming()) &&
+                       isValidStudyExam(incoming());
+      allow update: if isOwner(userId) && isValidId(examId) &&
+                       isValidStudyExam(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       isValidTimestampsOnUpdate(incoming()) &&
+                       !existing().submitted &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['userAnswers', 'questions', 'score', 'correctCount', 'submitted', 'updatedAt']);
+    }
+
+    match /users/{userId}/summaries/{summaryId} {
+      allow list: if isOwner(userId);
+      allow get, delete: if isOwner(userId) && isValidId(summaryId);
+      allow create: if isOwner(userId) && isValidId(summaryId) &&
+                       incoming().keys().hasAll(['userId', 'title', 'sourceScope', 'style', 'contentMarkdown', 'citations', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'title', 'sourceScope', 'style', 'contentMarkdown', 'structuredNotesJson', 'citations', 'createdAt', 'updatedAt']) &&
+                       isValidTimestampsOnCreate(incoming()) &&
+                       isValidStudySummary(incoming());
+      allow update: if isOwner(userId) && isValidId(summaryId) &&
+                       isValidStudySummary(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       isValidTimestampsOnUpdate(incoming()) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['title', 'contentMarkdown', 'structuredNotesJson', 'citations', 'updatedAt']);
+    }
+  }
+}

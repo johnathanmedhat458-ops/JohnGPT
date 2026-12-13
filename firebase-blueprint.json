@@ -1,0 +1,121 @@
+{
+  "entities": {
+    "Conversation": {
+      "title": "Conversation",
+      "description": "A persistent AI tutor chat thread scoped to a user.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "title": { "type": "string" },
+        "lastMessagePreview": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp" }
+      },
+      "required": ["userId", "title", "lastMessagePreview", "createdAt", "updatedAt"]
+    },
+    "ChatMessage": {
+      "title": "ChatMessage",
+      "description": "A single user or AI tutor message inside a conversation with grounded PDF citations.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "conversationId": { "type": "string" },
+        "role": { "type": "string", "enum": ["user", "model"] },
+        "content": { "type": "string" },
+        "teachingMode": {
+          "type": "string",
+          "enum": ["DEFAULT", "EXPLAIN_SIMPLY", "STEP_BY_STEP", "PDF_EXAMPLES", "TERMINOLOGY", "COMPARE_CONCEPTS", "ASK_FOLLOW_UPS"]
+        },
+        "feedback": { "type": "string", "enum": ["NONE", "UP", "DOWN"] },
+        "citations": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp" }
+      },
+      "required": ["userId", "conversationId", "role", "content", "teachingMode", "feedback", "citations", "createdAt", "updatedAt"]
+    },
+    "PdfSource": {
+      "title": "PdfSource",
+      "description": "Metadata for one of up to 6 PDF study sources.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "slotIndex": { "type": "integer" },
+        "fileName": { "type": "string" },
+        "fileSizeBytes": { "type": "integer" },
+        "pageCount": { "type": "integer" },
+        "language": { "type": "string", "enum": ["EN", "AR", "MIXED", "UNKNOWN"] },
+        "status": { "type": "string", "enum": ["QUEUED", "EXTRACTING", "INDEXING", "READY", "ERROR"] },
+        "originType": { "type": "string", "enum": ["DRIVE", "DEVICE"] },
+        "originUrl": { "type": "string" },
+        "errorMessage": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp" }
+      },
+      "required": ["userId", "slotIndex", "fileName", "fileSizeBytes", "pageCount", "language", "status", "originType", "createdAt", "updatedAt"]
+    },
+    "StudyExam": {
+      "title": "StudyExam",
+      "description": "A generated exam grounded in the uploaded PDFs along with user answers and grading results.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "title": { "type": "string" },
+        "sourceScope": { "type": "string" },
+        "topic": { "type": "string" },
+        "difficulty": { "type": "string", "enum": ["EASY", "MEDIUM", "HARD"] },
+        "questionTypes": { "type": "array" },
+        "questions": { "type": "array" },
+        "userAnswers": { "type": "object" },
+        "score": { "type": "integer" },
+        "totalQuestions": { "type": "integer" },
+        "correctCount": { "type": "integer" },
+        "submitted": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp" }
+      },
+      "required": ["userId", "title", "sourceScope", "topic", "difficulty", "questionTypes", "questions", "userAnswers", "score", "totalQuestions", "correctCount", "submitted", "createdAt", "updatedAt"]
+    },
+    "StudySummary": {
+      "title": "StudySummary",
+      "description": "A grounded summary or structured PDF study note sheet.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "title": { "type": "string" },
+        "sourceScope": { "type": "string" },
+        "style": {
+          "type": "string",
+          "enum": ["SHORT", "DETAILED", "BULLETS", "DEFINITIONS", "KEY_FACTS", "EXAM_FOCUSED", "MIND_MAP", "STUDY_NOTES_PDF"]
+        },
+        "contentMarkdown": { "type": "string" },
+        "structuredNotesJson": { "type": "string" },
+        "citations": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp" }
+      },
+      "required": ["userId", "title", "sourceScope", "style", "contentMarkdown", "citations", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/conversations/{conversationId}": {
+      "schema": { "$ref": "#/entities/Conversation" },
+      "description": "User's saved tutor chat threads."
+    },
+    "/users/{userId}/conversations/{conversationId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/ChatMessage" },
+      "description": "Messages and citations inside a conversation."
+    },
+    "/users/{userId}/sources/{sourceId}": {
+      "schema": { "$ref": "#/entities/PdfSource" },
+      "description": "Metadata for the 6 uploaded PDF study sources."
+    },
+    "/users/{userId}/exams/{examId}": {
+      "schema": { "$ref": "#/entities/StudyExam" },
+      "description": "Generated exams, user responses, and grading results."
+    },
+    "/users/{userId}/summaries/{summaryId}": {
+      "schema": { "$ref": "#/entities/StudySummary" },
+      "description": "Saved summaries and PDF study note definitions."
+    }
+  }
+}

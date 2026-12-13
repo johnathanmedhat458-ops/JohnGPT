@@ -1,0 +1,6 @@
+{
+  "name": "johnGPT",
+  "description": "AI-powered PDF study tutor with grounded Q&A, exam generator, summarizer, and downloadable PDF study notes.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
